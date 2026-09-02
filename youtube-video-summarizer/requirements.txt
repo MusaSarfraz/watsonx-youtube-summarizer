@@ -1,0 +1,8 @@
+gradio
+youtube-transcript-api
+langchain
+langchain-community
+langchain-ibm
+ibm-watsonx-ai
+faiss-cpu
+python-dotenv
