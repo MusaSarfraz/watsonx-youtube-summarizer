@@ -1,4 +1,5 @@
 import os
+from functools import lru_cache
 from dotenv import load_dotenv
 load_dotenv()  # Loads WATSONX_API_KEY and WATSONX_PROJECT_ID from a local .env file
 
@@ -290,8 +291,11 @@ def generate_answer(question, faiss_index, qa_chain, k=7):
     return answer
 
 
-# Initialize an empty string to store the processed transcript after fetching and preprocessing
-processed_transcript = ""
+@lru_cache(maxsize=8)
+def load_transcript(video_url):
+    """Fetch and format a video's transcript, remembering recent videos by URL."""
+    transcript = get_transcript(video_url)
+    return process(transcript) if transcript else ""
 
 
 def summarize_video(video_url):
@@ -308,13 +312,10 @@ def summarize_video(video_url):
     Returns:
         str: The generated summary of the video or a message indicating that no transcript is available.
     """
-    global fetched_transcript, processed_transcript
-
-    if video_url:
-        fetched_transcript = get_transcript(video_url)
-        processed_transcript = process(fetched_transcript)
-    else:
+    if not video_url:
         return "Please provide a valid YouTube URL."
+
+    processed_transcript = load_transcript(video_url)
 
     if processed_transcript:
         model_id, credentials, client, project_id = setup_credentials()
@@ -324,7 +325,7 @@ def summarize_video(video_url):
         summary = summary_chain.run({"transcript": processed_transcript})
         return summary
     else:
-        return "No transcript available. Please fetch the transcript first."
+        return "No English transcript is available for this video."
 
 
 def answer_question(video_url, user_question):
@@ -344,14 +345,10 @@ def answer_question(video_url, user_question):
         str: The answer to the user's question or a message indicating that the transcript
              has not been fetched.
     """
-    global fetched_transcript, processed_transcript
+    if not video_url:
+        return "Please provide a valid YouTube URL."
 
-    if not processed_transcript:
-        if video_url:
-            fetched_transcript = get_transcript(video_url)
-            processed_transcript = process(fetched_transcript)
-        else:
-            return "Please provide a valid YouTube URL."
+    processed_transcript = load_transcript(video_url)
 
     if processed_transcript and user_question:
         chunks = chunk_transcript(processed_transcript)
